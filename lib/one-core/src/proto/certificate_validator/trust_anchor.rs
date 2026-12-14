@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use x509_parser::pem::Pem;
 use x509_parser::prelude::X509Certificate;
 
+use super::signature::verify_certificate_signature;
 use super::{
     CertSelection, CertificateValidationOptions, CertificateValidator, Error, ParsedCertificate,
 };
@@ -81,5 +82,6 @@ async fn validate_against(
 }
 
 fn is_self_signed(certificate: &X509Certificate) -> bool {
-    certificate.subject() == certificate.issuer() && certificate.verify_signature(None).is_ok()
+    certificate.subject() == certificate.issuer()
+        && verify_certificate_signature(certificate, None).is_ok()
 }

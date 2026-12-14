@@ -7,6 +7,7 @@ use x509_parser::prelude::{
 use x509_parser::x509::X509Name;
 
 use super::Error;
+use super::signature::verify_certificate_signature;
 use crate::proto::certificate_validator::EnforceKeyUsage;
 use crate::service::certificate::dto::CertificateX509ExtensionDTO;
 
@@ -79,8 +80,7 @@ pub(crate) fn validate_ca_signature(
     parent_ca_certificate: &X509Certificate,
 ) -> Result<(), Error> {
     validate_ca(parent_ca_certificate)?;
-    certificate
-        .verify_signature(Some(parent_ca_certificate.public_key()))
+    verify_certificate_signature(certificate, Some(parent_ca_certificate.public_key()))
         .map_err(|_| Error::CertificateSignatureInvalid)
 }
 

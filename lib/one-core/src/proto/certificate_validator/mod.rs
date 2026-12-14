@@ -26,6 +26,7 @@ use crate::service::certificate::dto::CertificateX509AttributesDTO;
 
 pub mod parse;
 mod revocation;
+mod signature;
 mod trust_anchor;
 pub(crate) mod x509_extension;
 

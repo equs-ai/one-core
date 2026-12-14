@@ -846,3 +846,94 @@ async fn rsa_and_p384_leaf_keys_parse_only_where_verify_only_keys_are_asked_for(
         );
     }
 }
+
+fn p521_ca_params(common_name: &str) -> (KeyPair, CertificateParams) {
+    let (_, _, mut params) = create_ca_cert(None);
+    let mut distinguished_name = DistinguishedName::new();
+    distinguished_name.push(DnType::CommonName, common_name);
+    params.distinguished_name = distinguished_name;
+    let keys = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P521_SHA512).unwrap();
+    (keys, params)
+}
+
+#[tokio::test]
+async fn trust_anchors_accept_leaf_signed_by_p521_sha512_root_anchor() {
+    let (ca_key, ca_params) = p521_ca_params("P-521 root CA");
+    let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+    let ca_issuer = Issuer::from_params(&ca_params, ca_key);
+    let (leaf_cert, _) = create_cert(&mut leaf_params_with_aki(), &ca_issuer, &ca_params);
+
+    super::validate_chain_against_trust_anchors(
+        &create_certificate_validator(),
+        &leaf_cert.pem(),
+        &anchors_of(&[&ca_cert.pem()]),
+        || CertificateValidationOptions::signature_and_revocation(None),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn trust_anchors_accept_leaf_signed_by_p521_sha512_intermediate_anchor() {
+    let (_, root_key, root_params) = create_ca_cert(None);
+    let root_issuer = Issuer::from_params(&root_params, root_key);
+    let (intermediate_key, intermediate_params) = p521_ca_params("P-521 intermediate CA");
+    let intermediate_cert = intermediate_params
+        .signed_by(&intermediate_key, &root_issuer)
+        .unwrap();
+    let intermediate_issuer = Issuer::from_params(&intermediate_params, intermediate_key);
+    let (leaf_cert, _) = create_cert(
+        &mut leaf_params_with_aki(),
+        &intermediate_issuer,
+        &intermediate_params,
+    );
+
+    super::validate_chain_against_trust_anchors(
+        &create_certificate_validator(),
+        &leaf_cert.pem(),
+        &anchors_of(&[&intermediate_cert.pem()]),
+        || CertificateValidationOptions::signature_and_revocation(None),
+    )
+    .await
+    .unwrap();
+}
+
+#[test]
+fn certificate_signature_by_p521_sha512_key_is_verified() {
+    let (ca_key, ca_params) = p521_ca_params("P-521 root CA");
+    let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+    let ca_issuer = Issuer::from_params(&ca_params, ca_key);
+    let (leaf_cert, _) = create_cert(&mut leaf_params_with_aki(), &ca_issuer, &ca_params);
+    let (other_key, other_params) = p521_ca_params("Other P-521 CA");
+    let other_cert = other_params.self_signed(&other_key).unwrap();
+
+    let (_, ca) = x509_parser::parse_x509_certificate(ca_cert.der()).unwrap();
+    let (_, leaf) = x509_parser::parse_x509_certificate(leaf_cert.der()).unwrap();
+    let (_, other) = x509_parser::parse_x509_certificate(other_cert.der()).unwrap();
+
+    super::signature::verify_certificate_signature(&ca, None).unwrap();
+    super::signature::verify_certificate_signature(&leaf, Some(ca.public_key())).unwrap();
+    assert_eq!(
+        super::signature::verify_certificate_signature(&leaf, Some(other.public_key())),
+        Err(x509_parser::error::X509Error::SignatureVerificationError)
+    );
+}
+
+#[test]
+fn crl_signature_by_p521_sha512_key_is_verified() {
+    let (ca_key, ca_params) = p521_ca_params("P-521 root CA");
+    let ca_cert = ca_params.self_signed(&ca_key).unwrap();
+    let crl_der = crl_signed_by(&Issuer::from_params(&ca_params, ca_key));
+    let (other_key, other_params) = p521_ca_params("Other P-521 CA");
+    let other_cert = other_params.self_signed(&other_key).unwrap();
+
+    let (_, ca) = x509_parser::parse_x509_certificate(ca_cert.der()).unwrap();
+    let (_, other) = x509_parser::parse_x509_certificate(other_cert.der()).unwrap();
+    let (_, crl) = x509_parser::parse_x509_crl(&crl_der).unwrap();
+
+    super::signature::verify_crl_signature(&crl, ca.public_key()).unwrap();
+    assert_eq!(
+        super::signature::verify_crl_signature(&crl, other.public_key()),
+        Err(x509_parser::error::X509Error::SignatureVerificationError)
+    );
+}
