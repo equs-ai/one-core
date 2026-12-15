@@ -5,6 +5,7 @@ use x509_parser::prelude::{
     GeneralName, ParsedExtension, X509Certificate,
 };
 
+use super::signature::verify_crl_signature;
 use super::{CertificateValidatorImpl, CrlMode, Error};
 use crate::error::ErrorCodeMixinExt;
 use crate::provider::caching_loader::CacheError;
@@ -143,7 +144,7 @@ impl CertificateValidatorImpl {
             ));
         }
 
-        crl.verify_signature(parent.public_key()).map_err(|err| {
+        verify_crl_signature(crl, parent.public_key()).map_err(|err| {
             if err == X509Error::SignatureUnsupportedAlgorithm {
                 Error::CRLCheckFailed(err.to_string())
             } else {

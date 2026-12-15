@@ -7,6 +7,7 @@ use x509_parser::oid_registry::{OID_EC_P256, OID_KEY_TYPE_EC_PUBLIC_KEY, OID_SIG
 use x509_parser::pem::Pem;
 use x509_parser::prelude::{ASN1Time, X509Certificate};
 
+use super::signature::verify_certificate_signature;
 use super::x509_extension::{
     validate_ca_signature, validate_critical_extensions, validate_required_cert_key_usage,
 };
@@ -272,8 +273,7 @@ impl CertificateValidatorImpl {
         }
 
         // Verify the self-signed signature to ensure it's a legitimate root CA
-        terminating_certificate
-            .verify_signature(Some(terminating_certificate.public_key()))
+        verify_certificate_signature(terminating_certificate, None)
             .map_err(|_| Error::CertificateSignatureInvalid)?;
 
         Ok(())
@@ -406,9 +406,7 @@ fn connect_chains<'a>(
             }
             None => {
                 // no authority key identifier was provided, we have to check by attempting to verify the signature
-                current
-                    .verify_signature(Some(first_ca_cert.public_key()))
-                    .is_ok()
+                verify_certificate_signature(current, Some(first_ca_cert.public_key())).is_ok()
             }
         };
 
