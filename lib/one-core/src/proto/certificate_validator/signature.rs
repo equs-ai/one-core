@@ -2,12 +2,12 @@
 //! and P-384 with SHA-256 or SHA-384; the remaining NIST combinations, P-521 and SHA-512 among
 //! them, are verified here.
 //!
-//! Temporary: `x509-parser` gained P-521 verification on its `master` branch (rusticata/x509-parser
-//! 7f491c08, "Add ECDSA signature verification for curve P521"), unreleased as of 0.18.1. Once a
-//! release carries it, drop this module and call `verify_signature` directly again, unless the
-//! P-256 and P-384 SHA-512 combinations, which upstream still lacks, are needed.
+//! TODO: drop this module once an `x509-parser` release carries P-521 verification. It is on
+//! `master` (rusticata/x509-parser 7f491c08, "Add ECDSA signature verification for curve P521")
+//! but unreleased as of 0.18.1. Keep it only if the P-256 and P-384 SHA-512 combinations, which
+//! upstream still lacks, are needed.
 
-use aws_lc_rs::signature::{self, UnparsedPublicKey, VerificationAlgorithm};
+use aws_lc_rs::signature::{self, EcdsaVerificationAlgorithm, UnparsedPublicKey};
 use x509_parser::error::X509Error;
 use x509_parser::oid_registry::{
     OID_EC_P256, OID_KEY_TYPE_EC_PUBLIC_KEY, OID_NIST_EC_P384, OID_NIST_EC_P521,
@@ -66,7 +66,7 @@ fn verify_ecdsa(
 fn ecdsa_algorithm(
     signer: &SubjectPublicKeyInfo,
     signature_algorithm: &AlgorithmIdentifier,
-) -> Option<&'static dyn VerificationAlgorithm> {
+) -> Option<&'static EcdsaVerificationAlgorithm> {
     if signer.algorithm.algorithm != OID_KEY_TYPE_EC_PUBLIC_KEY {
         return None;
     }
